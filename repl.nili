@@ -107,7 +107,7 @@ func run_source(source: str, sequence: int) {
     }
 }
 
-func main() {
+pub func repl() {
     print(f"{color.get_color("cyan")}TIP: {color.get_color("yellow")}To exit REPL, press Ctrl+D or type exit.{color.get_color("reset")}");
     mut definitions = String.new();
     mut pending = String.new();
@@ -181,4 +181,8 @@ func test_shell_command() {
     assert(shell_command("  !  printf 'hi'  ") == Some(String.from("printf 'hi'")));
     assert(shell_command("!") == None);
     assert(shell_command("print(1);") == None);
+}
+
+func main(){
+    repl();
 }
