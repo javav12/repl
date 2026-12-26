@@ -1,0 +1,158 @@
+import ansii_color as color;
+import std.os;
+
+extern func putchar(c: i32) -> i32;
+
+ikwid func prompt(text: str) {
+    for byte in text.bytes() {
+        putchar(i32(byte));
+    }
+}
+
+// Ignore braces in strings and comments when collecting a submission.
+func brace_balance(source: str) -> int {
+    chars = source.chars();
+    mut depth = 0;
+    mut quote = ' ';
+    mut comment = false;
+    mut line_comment = false;
+    mut escaped = false;
+    mut i = 0;
+    while i < len(chars) {
+        c = chars[i];
+        next = if i + 1 < len(chars) { chars[i + 1] } else { ' ' };
+        if line_comment {
+            if c == '\n' { line_comment = false; }
+        } else if comment {
+            if c == '*' && next == '/' {
+                comment = false;
+                i += 1;
+            }
+        } else if quote != ' ' {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == quote {
+                quote = ' ';
+            }
+        } else if c == '/' && next == '/' {
+            line_comment = true;
+            i += 1;
+        } else if c == '/' && next == '*' {
+            comment = true;
+            i += 1;
+        } else if c == '"' || c == '\'' {
+            quote = c;
+        } else if c == '{' {
+            depth += 1;
+        } else if c == '}' {
+            depth -= 1;
+        }
+        i += 1;
+    }
+    return depth;
+}
+
+func is_declaration(source: str) -> bool {
+    trimmed = source.trim();
+    return trimmed.starts_with("func ") || trimmed.starts_with("pub func ") ||
+        trimmed.starts_with("import ") || trimmed.starts_with("struct ") ||
+        trimmed.starts_with("enum ") || trimmed.starts_with("impl ");
+}
+
+func has_main(source: str) -> bool {
+    return source.contains("func main(") || source.contains("func main (");
+}
+
+func program_source(definitions: str, input: str, explicit_main: bool) -> String {
+    if explicit_main {
+        return f"{definitions}\n{input}\n";
+    }
+    return f"{definitions}\nfunc main() {{\n{input}\n}}\n";
+}
+
+func run_source(source: str, sequence: int) {
+    filename = f".nili_repl_{os.now_ms()}_{sequence}.nili";
+    path = os.path_join(".", filename);
+    match write_file(path, source) {
+        Err(e) => {
+            os.eprint(f"Could not write temporary Nili file: {e}");
+            return;
+        }
+        Ok(_) => {}
+    }
+    mut args: Vec[String] = Vec.new();
+    args.push(String.from("run"));
+    args.push(path.clone());
+    result = os.run("nili", &args, "");
+    match os.remove_file(path) {
+        Err(e) => { os.eprint(f"Could not remove temporary Nili file: {e}"); }
+        Ok(_) => {}
+    }
+    match result {
+        Ok(output) => {
+            prompt(output.out);
+            if len(output.err) > 0 { os.eprint(output.err); }
+        }
+        Err(e) => { os.eprint(f"Could not run nili: {e}"); }
+    }
+}
+
+func main() {
+    print(f"{color.get_color("cyan")}TIP: {color.get_color("yellow")}To exit REPL, press Ctrl+D or type exit.{color.get_color("reset")}");
+    mut definitions = String.new();
+    mut pending = String.new();
+    mut sequence = 0;
+    prompt(f"{color.get_color("purple", 1)}>>>{color.get_color("reset", 0)} ");
+    while let Some(line) = read_line() {
+        if len(pending) == 0 && line.trim() == "exit" {
+            print(f"{color.get_color("green", 1)}EXITING!!{color.get_color("reset", 0)}");
+            break;
+        }
+        if len(pending) > 0 { pending.push("\n"); }
+        pending.push(line);
+        if len(pending.trim()) == 0 {
+            pending = String.new();
+        } else if brace_balance(pending) > 0 ||
+            (is_declaration(pending) && !pending.contains("{") && !pending.trim().ends_with(";")) {
+            prompt("... ");
+            continue;
+        } else {
+            if has_main(pending) {
+                run_source(program_source(definitions, pending, true), sequence);
+                sequence += 1;
+            } else if is_declaration(pending) {
+                definitions.push("\n");
+                definitions.push(pending);
+            } 
+            else {
+                run_source(program_source(definitions, pending, false), sequence);
+                sequence += 1;
+            }
+            pending = String.new();
+        }
+        prompt(f"{color.get_color("purple", 1)}>>>{color.get_color("reset", 0)} ");
+    }
+}
+
+func test_brace_balance() {
+    assert(brace_balance("func f() { print(\"}\"); /* { */ }") == 0);
+    assert(brace_balance("func f() {\n print(1);") == 1);
+}
+
+func test_is_declaration() {
+    assert(is_declaration("func add() {}"));
+    assert(!is_declaration("print(1);"));
+}
+
+func test_has_main() {
+    assert(has_main("func add() {} func main() {}"));
+    assert(!has_main("func add() {}"));
+}
+
+func test_program_source() {
+    assert(program_source("func add() {}", "print(1);", false) ==
+        "func add() {}\nfunc main() {\nprint(1);\n}\n");
+    assert(program_source("", "func main() {}", true) == "\nfunc main() {}\n");
+}

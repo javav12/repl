@@ -1,0 +1,5 @@
+name = "repl"
+version = "0.1.0"
+
+[packages]
+ansii_color = { url = "https://github.com/javav12/ansii_colors", version = "v2.0.0" }
